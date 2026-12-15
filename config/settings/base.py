@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'apps.core'
 ]
 
 MIDDLEWARE = [
@@ -128,4 +129,9 @@ MAILERS = {
     'default': {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
+}
+
+REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ["app.core.renderers.EnvelopeJSONRenderer"],
+    "EXCEPTION_HANDLER": "app.core.exceptions.envelope_exception_handler",
 }
