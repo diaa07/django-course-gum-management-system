@@ -24,8 +24,10 @@ load_dotenv(BASE_DIR / ".env")
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-t_v8&39a1ae+6f^@m**sig65r-w7x2x9rl(ci2^hkp_mrc_$#*'
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
+if not SECRET_KEY:
+    raise ValueError("DJANGO_SECRET_KEY is not configured.")
 ALLOWED_HOSTS = []
 
 
@@ -41,7 +43,7 @@ INSTALLED_APPS = [
     'apps.core',
     'rest_framework',
     'apps.accounts',
-    
+
 ]
 
 MIDDLEWARE = [
@@ -76,6 +78,20 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
+
+
+required_db_vars = [
+    "DB_NAME",
+    "DB_USER",
+    "DB_PASSWORD",
+    "DB_HOST",
+    "DB_PORT",
+]
+
+missing = [key for key in required_db_vars if not os.getenv(key)]
+
+if missing:
+    raise ValueError(f"Missing database settings: {', '.join(missing)}")
 
 DATABASES = {
     "default": {
@@ -128,13 +144,11 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 REST_FRAMEWORK = {
-    "DEFAULT_RENDERER_CLASSES": ["app.core.renderers.EnvelopeJSONRenderer"],
-    "EXCEPTION_HANDLER": "app.core.exceptions.envelope_exception_handler",
+    "DEFAULT_RENDERER_CLASSES": ["apps.core.renderers.EnvelopeJSONRenderer"],
+    "EXCEPTION_HANDLER": "apps.core.exceptions.envelope_exception_handler",
 }
+
+AUTH_USER_MODEL = "accounts.User"
