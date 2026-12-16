@@ -10,14 +10,14 @@ class AuditModel(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="created_by",
+        related_name="created_audits",
     )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="updated_by",
+        related_name="updated_audits",
     )
 
     class Meta:
