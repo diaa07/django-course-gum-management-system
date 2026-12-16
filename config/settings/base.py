@@ -43,7 +43,7 @@ INSTALLED_APPS = [
     'apps.core',
     'rest_framework',
     'apps.accounts',
-
+    'apps.routines',
 ]
 
 MIDDLEWARE = [
