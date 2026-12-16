@@ -52,7 +52,8 @@ class User(AbstractUser, AuditModel):
     phone = models.CharField(
         max_length=15,
         unique=True,
-        error_messages={"unique": "An account with this phone number already exists."},
+        error_messages={
+            "unique": "An account with this phone number already exists."},
     )
     gender = models.CharField(
         max_length=20,
@@ -91,7 +92,8 @@ class User(AbstractUser, AuditModel):
                 .first()
             )
             if previous_role and previous_role != self.role:
-                raise ValidationError("User role cannot be changed after creation.")
+                raise ValidationError(
+                    "User role cannot be changed after creation.")
         super().save(*args, **kwargs)
 
     @property
@@ -111,7 +113,7 @@ class CoachProfile(AuditModel):
     )
     years_of_experience = models.PositiveIntegerField(default=0)
     bio = models.TextField(blank=True)
-    photo = models.ImageField(upload_to="coaches/photos/", null=True, blank=True)
+    photo = models.CharField(null=True, blank=True)
 
     def __str__(self):
         return f"Coach: {self.user}"
@@ -120,7 +122,7 @@ class CoachProfile(AuditModel):
 class TraineeProfile(AuditModel):
     user = models.OneToOneField(
         User,
-        on_delete=models.CASCADE,primary_key=True,
+        on_delete=models.CASCADE, primary_key=True,
         related_name="trainee_profile",
     )
     birth_date = models.DateField()
