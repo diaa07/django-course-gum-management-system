@@ -73,3 +73,38 @@ class WorkoutRoutineOutputSerializer(serializers.ModelSerializer):
 
     def get_exercises_count(self, obj):
         return sum(day.exercise.count() for day in obj.days.all())
+
+
+class WorkoutRoutineUpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(
+        max_length=100,
+        required=False,
+    )
+
+    description = serializers.CharField(
+        max_length=300,
+        required=False,
+        allow_blank=True,
+    )
+
+    weekly_rest_days = serializers.IntegerField(
+        min_value=0,
+        max_value=6,
+        required=False,
+    )
+
+    days = WorkoutDayCreateSerializer(
+        many=True,
+        required=False,
+        allow_empty=False,
+    )
+
+    def validate_days(self, value):
+        orders = [day["order"] for day in value]
+
+        if len(orders) != len(set(orders)):
+            raise serializers.ValidationError(
+                "Workout day orders must be unique."
+            )
+
+        return value

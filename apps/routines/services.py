@@ -3,7 +3,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.routines.models import WorkoutRoutine, WorkoutDay, Exercise
 
-from .selectors import trainee_get, trainee_get_for_update
+from .selectors import trainee_get, trainee_get_for_update, routine_get_for_update
 
 
 @transaction.atomic
@@ -29,6 +29,7 @@ def routine_create(*, trainee_id, coach, data):
         description=data.get("description", ""),
         weekly_rest_days=data["weekly_rest_days"],
         is_current=True,
+        version=1
     )
 
     for day_data in data["days"]:
@@ -44,3 +45,8 @@ def routine_create(*, trainee_id, coach, data):
                 **exercise_data
             )
     return routine
+
+
+@transaction.atomic
+def routine_update(*, routine_id):
+    pass
