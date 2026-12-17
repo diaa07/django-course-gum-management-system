@@ -16,7 +16,7 @@ import os
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 load_dotenv(BASE_DIR / ".env")
 
@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'apps.accounts',
     'apps.routines',
+    'apps.subscriptions',
 ]
 
 MIDDLEWARE = [
