@@ -2,11 +2,7 @@ from django.shortcuts import get_object_or_404
 
 from apps.accounts.models import TraineeProfile, CoachProfile, WorkoutRoutine, Exercise, WorkoutDay
 
-from rest_framework.exceptions import PermissionDenied
-
-from .exceptions import HistoricalRoutineLocked, RoutineVersionConflict
-
-from django.db import transaction
+from django.db.models import Prefetch
 
 
 def trainee_get(*, trainee_id):
@@ -37,4 +33,29 @@ def routine_get_for_update(*, routine_id):
             "trainee__assigned_coach",
         ),
         pk=routine_id,
+    )
+
+
+def current_routine_get(*, trainee_id):
+    return (
+        WorkoutRoutine.objects
+        .filter(
+            trainee_id=trainee_id,
+            is_current=True,
+        )
+        .select_related(
+            "coach__user",
+        )
+        .prefetch_related(
+            Prefetch(
+                "days",
+                queryset=WorkoutDay.objects.order_by("order").prefetch_related(
+                    Prefetch(
+                        "exercises",
+                        queryset=Exercise.objects.order_by("order"),
+                    )
+                ),
+            )
+        )
+        .first()
     )
