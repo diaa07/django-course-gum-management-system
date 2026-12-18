@@ -19,7 +19,7 @@ def subscription_is_active(*, trainee_id, on_date):
 def subscription_latest_get(*, trainee_id):
     return (
         Subscription.objects.filter(trainee_id=trainee_id)
-        .order_by("-start_date")
+        .order_by("-start_date", "-pk")
         .first()
     )
 

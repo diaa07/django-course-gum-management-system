@@ -18,14 +18,15 @@ class IsStaffOrTraineeOwner(BasePermission):
         return False 
 
 class IsStaffOrSubscriptionOwner(BasePermission):
-     def has_permission(self, request, view):
-            return request.user.is_authenticated and (request.user.role == RoleChoices.STAFF) 
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.role in (
+            RoleChoices.STAFF, RoleChoices.TRAINEE,
+        )
 
-     def has_object_permission(self, request, view, subscription):
+    def has_object_permission(self, request, view, subscription):
         if request.user.role == RoleChoices.STAFF:
             return True
-
-        return subscription.trainee_id == request.user.trainee_profile.pk 
+        return subscription.trainee_id == request.user.pk
 
      
 
