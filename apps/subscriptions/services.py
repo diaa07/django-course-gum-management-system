@@ -1,19 +1,34 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import TraineeProfile
-from .models import Subscription
 
 from .exceptions import (
     ActiveSubscriptionExists,
+    CancellationReasonRequired,
     InactiveTrainee,
+    SubscriptionAlreadyCancelled,
+    SubscriptionCancelled,
+    SubscriptionExpired,
+    SubscriptionNotExpired,
+    SubscriptionNotFound,
+    SubscriptionNotLatest,
     TraineeNotFound,
 )
-from datetime import timedelta
+from .models import Subscription
+from .selectors import (
+    subscription_is_active,
+    subscription_latest_get,
+    subscription_trainee_id_get,
+)
 
 
-@transaction.atomic()
-def subscription_create(*, trainee_id, actor):
+COACH_GRACE_DAYS = 3
+END_DATE_OFFSET = timedelta(days=30)
+
+def _trainee_lock(*, trainee_id):
     trainee = (
         TraineeProfile.objects.select_for_update()
         .select_related("user")
@@ -23,28 +38,149 @@ def subscription_create(*, trainee_id, actor):
 
     if trainee is None:
         raise TraineeNotFound()
+
+    return trainee
+
+
+def _subscription_lock(*, subscription_id):
+    trainee_id = subscription_trainee_id_get(
+        subscription_id=subscription_id
+    )
+
+    if trainee_id is None:
+        raise SubscriptionNotFound()
+
+    trainee = _trainee_lock(trainee_id=trainee_id)
+
+    subscription = (
+        Subscription.objects.select_for_update()
+        .filter(pk=subscription_id, trainee_id=trainee.pk)
+        .first()
+    )
+
+    if subscription is None:
+        raise SubscriptionNotFound()
+
+    return trainee, subscription
+
+
+def _subscription_create_record(*, trainee, start_date, actor):
+    if subscription_is_active(
+        trainee_id=trainee.pk,
+        on_date=start_date,
+    ):
+        raise ActiveSubscriptionExists()
+
+    return Subscription.objects.create(
+        trainee=trainee,
+        start_date=start_date,
+        end_date=start_date + END_DATE_OFFSET,
+        created_by=actor,
+    )
+
+
+def _coach_unassign(*, trainee, actor):
+    if trainee.assigned_coach_id is None:
+        return
+
+    trainee.assigned_coach = None
+    trainee.updated_by = actor
+
+    trainee.save(
+        update_fields=[
+            "assigned_coach",
+            "updated_by",
+            "updated_at",
+        ]
+    )
+
+
+@transaction.atomic
+def subscription_create(*, trainee_id, actor):
+    trainee = _trainee_lock(trainee_id=trainee_id)
+
+    if not trainee.user.is_active:
+        raise InactiveTrainee()
+
+    return _subscription_create_record(
+        trainee=trainee,
+        start_date=timezone.localdate(),
+        actor=actor,
+    )
+
+
+@transaction.atomic
+def subscription_renew(*, subscription_id, actor):
+    trainee, subscription = _subscription_lock(
+        subscription_id=subscription_id
+    )
+
     if not trainee.user.is_active:
         raise InactiveTrainee()
 
     today = timezone.localdate()
-    has_active_subscription = Subscription.objects.filter(
-        trainee=trainee,
-        cancelled_at__isnull=True,
-        start_date__lte=today,
-        end_date__gte=today,
-    ).exists()
 
-    if has_active_subscription:
-        raise ActiveSubscriptionExists()
+    if subscription.cancelled_at is not None:
+        raise SubscriptionCancelled()
 
-    start_date = today
-    end_date = today + timedelta(days=30)
+    if subscription.end_date >= today:
+        raise SubscriptionNotExpired()
 
-    subscription = Subscription.objects.create(
-        trainee=trainee,
-        start_date=start_date,
-        end_date=end_date,
-        created_by=actor,
+    latest = subscription_latest_get(trainee_id=trainee.pk)
+
+    if latest is None or latest.pk != subscription.pk:
+        raise SubscriptionNotLatest()
+
+    days_since_expiration = (today - subscription.end_date).days
+
+    coach_retained = (
+        trainee.assigned_coach_id is not None
+        and 1 <= days_since_expiration <= COACH_GRACE_DAYS
     )
 
-    return subscription
+    new_subscription = _subscription_create_record(
+        trainee=trainee,
+        start_date=today,
+        actor=actor,
+    )
+
+    if not coach_retained:
+        _coach_unassign(trainee=trainee, actor=actor)
+
+    new_subscription.coach_retained = coach_retained
+
+    return new_subscription
+
+@transaction.atomic()
+def subscription_cancel(*,subscription_id,actor,cancellation_reason):
+    reason = (cancellation_reason or "").strip()
+    if not reason :
+        raise CancellationReasonRequired() 
+    
+    trainee,subscription=_subscription_lock(subscription_id=subscription_id)
+    today = timezone.localdate()
+
+    if subscription.status == Subscription.Status.CANCELLED :
+        raise SubscriptionAlreadyCancelled() 
+    if today > subscription.end_date : 
+        raise SubscriptionExpired() 
+
+    subscription.cancelled_at = timezone.now()
+    subscription.cancelled_by = actor 
+    subscription.cancellation_reason = reason 
+    subscription.updated_by = actor 
+
+    subscription.save(update_fields=[
+        'cancelled_at','cancelled_by','cancellation_reason','updated_by','updated_at'])
+
+    _coach_unassign(trainee=trainee,actor=actor)
+    return subscription 
+
+
+    
+
+
+
+
+    
+    
