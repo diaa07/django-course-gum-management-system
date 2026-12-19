@@ -5,12 +5,12 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
 
-from .serializers import WorkoutRoutineOutputSerializer, WorkoutRoutineCreateSerializer, WorkoutRoutineUpdateSerializer, CurrentRoutineOutputSerializer
+from .serializers import WorkoutRoutineOutputSerializer, WorkoutRoutineCreateSerializer, WorkoutRoutineUpdateSerializer, CurrentRoutineOutputSerializer, RoutineHistorySerializer
 
 from .selectors import coach_get_for_user
 from .services import routine_create, routine_update
 
-from .selectors import trainee_get, current_routine_get
+from .selectors import trainee_get, current_routine_get, routine_history_get
 
 
 from apps.accounts.models import RoleChoices
@@ -118,4 +118,38 @@ class CurrentRoutineAPIView(APIView):
                 "errors": None
             },
             status=status.HTTP_200_OK
+        )
+
+
+class RoutineHistoryAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, trainee_id):
+        try:
+            trainee = trainee_get(trainee_id=trainee_id)
+        except:
+            raise Http404
+
+        if request.user.role == RoleChoices.TRAINEE:
+            if trainee.user_id != request.user.id:
+                raise PermissionDenied(
+                    "You can't view other trainee's routine history")
+
+        elif request.user.role == RoleChoices.COACH:
+            coach = getattr(request.user, "coach_profile", None)
+
+            if coach is None or trainee.assigned_coach_id != coach.pk:
+                raise PermissionDenied(
+                    "You can only view your trainees' routine history")
+
+        else:
+            raise PermissionDenied(
+                "You are not allowed to access routines history")
+
+        routine = routine_history_get(trainee_id=trainee_id)
+
+        data = (
+            RoutineHistorySerializer({"results": routine}).data
+            if routine is not None
+            else None
         )

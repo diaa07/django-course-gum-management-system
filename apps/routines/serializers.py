@@ -158,3 +158,23 @@ class WorkoutRoutineUpdateSerializer(serializers.Serializer):
             )
 
         return value
+
+
+class HistoricalWorkoutRoutineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorkoutRoutine
+        fields = [
+            "id",
+            "name",
+            "version",
+            "is_current",
+            "created_at"
+        ]
+
+
+class RoutineHistorySerializer(serializers.Serializer):
+    count = serializers.SerializerMethodField()
+    results = HistoricalWorkoutRoutineSerializer(many=True, read_only=True)
+
+    def get_count(self, obj):
+        return obj["results"].count()
