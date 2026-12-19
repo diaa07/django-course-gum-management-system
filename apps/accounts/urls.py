@@ -27,7 +27,7 @@ from .apis import (
     UserDetailsAPIView,
 )
 
-app_name = " accounts"
+app_name = "accounts"
 
 urlpatterns = [
     path("auth/login/", LoginAPIView.as_view(), name="auth-login"),

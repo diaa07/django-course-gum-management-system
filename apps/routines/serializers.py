@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.routines.models import WorkoutRoutine
+from apps.routines.models import WorkoutRoutine, Exercise, WorkoutDay
 
 
 class ExerciseCreateSerializer(serializers.Serializer):
@@ -14,6 +14,56 @@ class ExerciseCreateSerializer(serializers.Serializer):
         max_length=300, required=False, allow_blank=True, allow_null=True
     )
     order = serializers.IntegerField(min_value=1)
+
+
+class ExerciseOutputSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Exercise
+        fields = [
+            "id",
+            "name",
+            "sets",
+            "reps",
+            "target_weight",
+            "rest_seconds",
+            "notes",
+            "order",
+        ]
+
+
+class WorkoutDayOutputSerializer(serializers.ModelSerializer):
+    exercises = ExerciseOutputSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = WorkoutDay
+        fields = [
+            "id",
+            "name",
+            "order",
+            "exercises",
+        ]
+
+
+class CoachOutputSerializer(serializers.Serializer):
+    id = serializers.IntegerField(source="pk")
+    full_name = serializers.CharField(source="user.get_full_name")
+
+
+class CurrentRoutineOutputSerializer(serializers.ModelSerializer):
+    coach = CoachOutputSerializer(read_only=True)
+    days = WorkoutDayOutputSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = WorkoutRoutine
+        fields = [
+            "id",
+            "name",
+            "version",
+            "is_current",
+            "weekly_rest_days",
+            "coach",
+            "days",
+        ]
 
 
 class WorkoutDayCreateSerializer(serializers.Serializer):
@@ -108,3 +158,46 @@ class WorkoutRoutineUpdateSerializer(serializers.Serializer):
             )
 
         return value
+
+
+class HistoricalWorkoutRoutineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorkoutRoutine
+        fields = [
+            "id",
+            "name",
+            "version",
+            "is_current",
+            "created_at"
+        ]
+
+
+class RoutineHistorySerializer(serializers.Serializer):
+    count = serializers.SerializerMethodField()
+    results = HistoricalWorkoutRoutineSerializer(many=True, read_only=True)
+
+    def get_count(self, obj):
+        return obj["results"].count()
+
+
+class WorkoutRoutineDetailSerializer(serializers.ModelSerializer):
+    coach = serializers.SerializerMethodField()
+    days = WorkoutDayOutputSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = WorkoutRoutine
+        fields = [
+            "id",
+            "name",
+            "version",
+            "is_current",
+            "weekly_rest_days",
+            "coach",
+            "days"
+        ]
+
+    def get_coach(self, obj):
+        return {
+            "id": obj.coach_id,
+            "full_name": obj.coach.user.get_full_name(),
+        }

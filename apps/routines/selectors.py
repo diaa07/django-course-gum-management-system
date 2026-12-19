@@ -2,11 +2,7 @@ from django.shortcuts import get_object_or_404
 
 from apps.accounts.models import TraineeProfile, CoachProfile, WorkoutRoutine, Exercise, WorkoutDay
 
-from rest_framework.exceptions import PermissionDenied
-
-from .exceptions import HistoricalRoutineLocked, RoutineVersionConflict
-
-from django.db import transaction
+from django.db.models import Prefetch
 
 
 def trainee_get(*, trainee_id):
@@ -40,98 +36,56 @@ def routine_get_for_update(*, routine_id):
     )
 
 
-def routine_clone_structure(*, old_routine, new_routine):
-
-    for old_day in old_routine.days.all():
-
-        new_day = WorkoutDay.objects.create(
-            workout_routine=new_routine,
-            name=old_day.name,
-            order=old_day.order,
+def current_routine_get(*, trainee_id):
+    return (
+        WorkoutRoutine.objects
+        .filter(
+            trainee_id=trainee_id,
+            is_current=True,
         )
-
-        for old_exercise in old_day.exercises.all():
-
-            Exercise.objects.create(
-                workout_day=new_day,
-                name=old_exercise.name,
-                sets=old_exercise.sets,
-                reps=old_exercise.reps,
-                target_weight=old_exercise.target_weight,
-                rest_seconds=old_exercise.rest_seconds,
-                notes=old_exercise.notes,
-                order=old_exercise.order,
-            )
-
-
-@transaction.atomic
-def routine_create_structure(*, routine, days_data):
-
-    for day_data in days_data:
-
-        exercises_data = day_data["exercises"]
-
-        workout_day = WorkoutDay.objects.create(
-            workout_routine=routine,
-            name=day_data.get("name", ""),
-            order=day_data["order"],
+        .select_related(
+            "coach__user",
         )
-
-        for exercise_data in exercises_data:
-
-            Exercise.objects.create(
-                workout_day=workout_day,
-                **exercise_data,
+        .prefetch_related(
+            Prefetch(
+                "days",
+                queryset=WorkoutDay.objects.order_by("order").prefetch_related(
+                    Prefetch(
+                        "exercises",
+                        queryset=Exercise.objects.order_by("order"),
+                    )
+                ),
             )
-
-
-@transaction.atomic
-def routine_update(*, routine_id, coach, data):
-
-    old_routine = routine_get_for_update(
-        routine_id=routine_id,
+        )
+        .first()
     )
 
-    if not old_routine.is_current:
-        raise HistoricalRoutineLocked()
 
-    if old_routine.trainee.assigned_coach_id != coach.pk:
-        raise PermissionDenied(
-            "You are not assigned to this trainee."
+def routine_history_get(*, trainee_id):
+    return (WorkoutRoutine.objects.filter(
+        trainee_id=trainee_id
+    ).order_by("-is_current", "-created_at"))
+
+
+def routine_get(*, routine_id):
+    queryset = (
+        WorkoutRoutine.objects
+        .select_related(
+            "coach__user",
+            "trainee__user",
+            "trainee__assigned_coach",
         )
-
-    old_routine.is_current = False
-    old_routine.save(update_fields=["is_current"])
-
-    new_routine = WorkoutRoutine.objects.create(
-        trainee=old_routine.trainee,
-        coach=coach,
-        name=data.get("name", old_routine.name),
-        description=data.get(
-            "description",
-            old_routine.description,
-        ),
-        weekly_rest_days=data.get(
-            "weekly_rest_days",
-            old_routine.weekly_rest_days,
-        ),
-        version=old_routine.version + 1,
-        is_current=True,
+        .prefetch_related(
+            Prefetch(
+                "days",
+                queryset=WorkoutDay.objects.order_by("order").prefetch_related(
+                    Prefetch(
+                        "exercises",
+                        queryset=Exercise.objects.order_by("order")
+                    )
+                )
+            )
+        )
     )
 
-    if "days" in data:
-        routine_create_structure(
-            routine=new_routine,
-            days_data=data["days"],
-        )
-
-    else:
-        routine_clone_structure(
-            old_routine=old_routine,
-            new_routine=new_routine,
-        )
-
-    old_routine.is_current = False
-    old_routine.save(update_fields=["is_current"])
-
-    return new_routine
+    return get_object_or_404(queryset, pk=routine_id)
