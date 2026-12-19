@@ -21,9 +21,9 @@ class WorkoutRoutine (models.Model):
         ordering = ["-created_at",]
         constraints = [
             models.CheckConstraint(condition=models.Q(
-                weekly_rest_days__gte=0), name="Rest days can't be negtive"),
+                weekly_rest_days__gte=0), name="Rest days can't be negtive for workout routine"),
             models.CheckConstraint(condition=models.Q(
-                weekly_rest_days__lte=6), name="Rest Days can't be more than 7 per week"),
+                weekly_rest_days__lte=6), name="Rest Days can't be more than 7 per week for workout routine"),
             models.UniqueConstraint(
                 fields=["trainee"],
                 condition=models.Q(is_current=True),
