@@ -59,3 +59,9 @@ def current_routine_get(*, trainee_id):
         )
         .first()
     )
+
+
+def routine_history_get(*, trainee_id):
+    return (WorkoutRoutine.objects.filter(
+        trainee_id=trainee_id
+    ).order_by("-is_current", "-created_at"))

@@ -3,7 +3,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.routines.models import WorkoutRoutine, WorkoutDay, Exercise
 
-from .selectors import trainee_get_for_update, routine_get_for_update
+from .selectors import routine_history_get, trainee_get, trainee_get_for_update, routine_get_for_update
 
 from .exceptions import HistoricalRoutineLocked
 
