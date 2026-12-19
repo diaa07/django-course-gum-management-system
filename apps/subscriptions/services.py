@@ -122,12 +122,24 @@ def subscription_create(*, trainee_id, actor):
     if not trainee.user.is_active:
         raise InactiveTrainee()
 
-    return _subscription_create_record(
-        trainee=trainee,
-        start_date=timezone.localdate(),
-        actor=actor,
+    today = timezone.localdate()
+
+    latest_subscription = subscription_latest_get(
+        trainee_id=trainee.pk,
     )
 
+    if (
+        trainee.assigned_coach_id is not None
+        and latest_subscription is not None
+        and (today - latest_subscription.end_date).days > COACH_GRACE_DAYS
+    ):
+        _coach_unassign(trainee=trainee, actor=actor)
+
+    return _subscription_create_record(
+        trainee=trainee,
+        start_date=today,
+        actor=actor,
+    )
 
 @transaction.atomic
 def subscription_renew(*, subscription_id, actor):

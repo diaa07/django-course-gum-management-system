@@ -4,7 +4,7 @@ from apps.accounts.models import TraineeProfile, CoachProfile
 
 from .exceptions import TraineeNotFound, SubscriptionNotFound,CoachNotAssigned
 
-from .models import Subscription
+from .models import Subscription,COACH_GRACE_DAYS
 from apps.measurements.models import BodyMeasurement
 
 
@@ -13,7 +13,6 @@ from django.db.models.functions import Greatest
 from django.db.models.lookups import GreaterThan
 from datetime import timedelta
 from django.utils import timezone
-
 
 def subscription_is_active(*, trainee_id, on_date):
     return Subscription.objects.filter(
@@ -145,20 +144,27 @@ def coach_availability_list(*, filters):
 
 
 def my_trainee_list(*, coach_user_id):
+    today = timezone.localdate()
+    grace_start = today - timedelta(days=COACH_GRACE_DAYS)
+
     return (
         TraineeProfile.objects.filter(
             assigned_coach__user_id=coach_user_id,
             user__is_active=True,
+            subscriptions__cancelled_at__isnull=True,
+            subscriptions__start_date__lte=today,
+            subscriptions__end_date__gte=grace_start,
         )
         .select_related("user")
-        .order_by("pk")
         .annotate(
             current_routine_count=Count(
                 "routines",
                 filter=Q(routines__is_current=True),
+                distinct=True,
             ),
             has_current_routine=Q(current_routine_count__gt=0),
         )
+        .order_by("pk")
     )
 
 
@@ -182,14 +188,28 @@ def my_trainee_get(*, coach_user_id, trainee_id):
 
 def my_coach_get(*, trainee_user_id):
     trainee = (
-        TraineeProfile.objects.select_related(
-            "assigned_coach__user",
-        )
+        TraineeProfile.objects.select_related("assigned_coach__user")
         .filter(user_id=trainee_user_id)
         .first()
     )
 
     if trainee is None:
         raise TraineeNotFound()
+
+    if trainee.assigned_coach_id is None:
+        return None
+
+    today = timezone.localdate()
+    grace_start = today - timedelta(days=COACH_GRACE_DAYS)
+
+    has_reserved_place = Subscription.objects.filter(
+        trainee=trainee,
+        cancelled_at__isnull=True,
+        start_date__lte=today,
+        end_date__gte=grace_start,
+    ).exists()
+
+    if not has_reserved_place:
+        return None
 
     return trainee.assigned_coach

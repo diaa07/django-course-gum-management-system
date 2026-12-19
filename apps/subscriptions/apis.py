@@ -4,12 +4,31 @@ from rest_framework.views import APIView
 
 from .models import Subscription
 
-from .services import subscription_create, subscription_renew, subscription_cancel,coach_assign
-from .permissions import IsStaff, IsStaffOrTraineeOwner, IsStaffOrSubscriptionOwner,IsCoach,IsTrainee
-from .selectors import subscription_list, subscription_get, coach_availability_list,my_trainee_list,my_trainee_get,my_coach_get
+from .services import (
+    subscription_create,
+    subscription_renew,
+    subscription_cancel,
+    coach_assign,
+)
+from .permissions import (
+    IsStaff,
+    IsStaffOrTraineeOwner,
+    IsStaffOrSubscriptionOwner,
+    IsCoach,
+    IsTrainee,
+)
+from .selectors import (
+    subscription_list,
+    subscription_get,
+    coach_availability_list,
+    my_trainee_list,
+    my_trainee_get,
+    my_coach_get,
+)
 from apps.core.pagination import DefaultPagination, get_paginated_response
 from apps.accounts.models import GenderChoices
 from django.utils import timezone
+
 
 class SubscriptionCreateAPIView(APIView):
     permission_classes = [IsStaff]
@@ -68,7 +87,11 @@ class SubscriptionCancelAPIView(APIView):
     permission_classes = [IsStaff]
 
     class InputSerializer(serializers.Serializer):
-        cancellation_reason = serializers.CharField()
+        cancellation_reason = serializers.CharField(
+            required=False,
+            allow_blank=True,
+            default="",
+        )
 
     class OutputSerializer(serializers.Serializer):
         id = serializers.IntegerField()
@@ -76,6 +99,7 @@ class SubscriptionCancelAPIView(APIView):
         cancelled_at = serializers.DateTimeField()
         cancelled_by = serializers.IntegerField(source="cancelled_by_id")
         cancellation_reason = serializers.CharField()
+  
 
     def post(self, request, pk):
         input_serializer = self.InputSerializer(data=request.data)
@@ -185,14 +209,18 @@ class CoachAvailabilityAPIView(APIView):
     class FilterSerializer(serializers.Serializer):
         gender = serializers.ChoiceField(choices=GenderChoices.choices, required=False)
         specialization_id = serializers.IntegerField(required=False, min_value=1)
-        is_available = serializers.BooleanField(required=False)
+        is_available = serializers.BooleanField(
+            required=False,
+            allow_null=True,
+            default=None,
+        )
         search = serializers.CharField(required=False)
 
     class Pagination(DefaultPagination):
         pass
 
     class OutputSerializer(serializers.Serializer):
-        id = serializers.IntegerField()
+        id = serializers.IntegerField(source="pk")
         full_name = serializers.CharField(source="user.full_name")
         gender = serializers.ChoiceField(
             source="user.gender",
@@ -228,8 +256,8 @@ class TraineeCoachAssignAPIView(APIView):
 
     class OutputSerializer(serializers.Serializer):
         class CoachSerializer(serializers.Serializer):
-            id = serializers.IntegerField()
-            full_name = serializers.CharField()
+            id = serializers.IntegerField(source="pk")
+            full_name = serializers.CharField(source="user.full_name")
 
         trainee_id = serializers.IntegerField(source="pk")
         assigned_coach = CoachSerializer()
@@ -258,6 +286,7 @@ class TraineeCoachAssignAPIView(APIView):
             status=status.HTTP_200_OK,
         )
 
+
 class MyTraineeListAPIView(APIView):
     permission_classes = [IsCoach]
 
@@ -284,16 +313,17 @@ class MyTraineeListAPIView(APIView):
 
     def get(self, request):
         trainees = my_trainee_list(
-        coach_user_id=request.user.pk,
+            coach_user_id=request.user.pk,
         )
 
         return get_paginated_response(
-        pagination_class=self.Pagination,
-        serializer_class=self.OutputSerializer,
-        queryset=trainees,
-        request=request,
-        view=self,
+            pagination_class=self.Pagination,
+            serializer_class=self.OutputSerializer,
+            queryset=trainees,
+            request=request,
+            view=self,
         )
+
 
 class MyTraineeDetailAPIView(APIView):
     permission_classes = [IsCoach]
@@ -331,6 +361,7 @@ class MyTraineeDetailAPIView(APIView):
             status=status.HTTP_200_OK,
         )
 
+
 class MyCoachAPIView(APIView):
     permission_classes = [IsTrainee]
 
@@ -339,7 +370,7 @@ class MyCoachAPIView(APIView):
             id = serializers.IntegerField(source="specialization.id")
             name = serializers.CharField(source="specialization.name")
 
-        id = serializers.IntegerField()
+        id = serializers.IntegerField(source="pk")
         full_name = serializers.CharField(source="user.full_name")
         photo = serializers.CharField(allow_null=True)
         years_of_experience = serializers.IntegerField()
