@@ -178,3 +178,26 @@ class RoutineHistorySerializer(serializers.Serializer):
 
     def get_count(self, obj):
         return obj["results"].count()
+
+
+class WorkoutRoutineDetailSerializer(serializers.ModelSerializer):
+    coach = serializers.SerializerMethodField()
+    days = WorkoutDayOutputSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = WorkoutRoutine
+        fields = [
+            "id",
+            "name",
+            "version",
+            "is_current",
+            "weekly_rest_days",
+            "coach",
+            "days"
+        ]
+
+    def get_coach(self, obj):
+        return {
+            "id": obj.coach_id,
+            "full_name": obj.coach.user.get_full_name(),
+        }

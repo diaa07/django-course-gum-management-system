@@ -5,12 +5,12 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
 
-from .serializers import WorkoutRoutineOutputSerializer, WorkoutRoutineCreateSerializer, WorkoutRoutineUpdateSerializer, CurrentRoutineOutputSerializer, RoutineHistorySerializer
+from .serializers import WorkoutRoutineOutputSerializer, WorkoutRoutineCreateSerializer, WorkoutRoutineUpdateSerializer, CurrentRoutineOutputSerializer, RoutineHistorySerializer, WorkoutRoutineDetailSerializer
 
 from .selectors import coach_get_for_user
 from .services import routine_create, routine_update
 
-from .selectors import trainee_get, current_routine_get, routine_history_get
+from .selectors import trainee_get, current_routine_get, routine_history_get, routine_get
 
 
 from apps.accounts.models import RoleChoices
@@ -153,3 +153,39 @@ class RoutineHistoryAPIView(APIView):
             if routine is not None
             else None
         )
+
+        return Response(
+            {
+                "status_code": status.HTTP_200_OK,
+                "message": "Routine got successfully",
+                "data": data,
+                "errors": None
+            },
+            status=status.HTTP_200_OK
+        )
+
+
+class RoutineGetAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, routine_id):
+        routine = routine_get(routine_id=routine_id)
+        if request.user.role == RoleChoices.TRAINEE:
+            if routine.trainee.user_id != request.user.id:
+                raise PermissionDenied(
+                    "You can't view other trainees' routines")
+        elif request.user.role == RoleChoices.COACH:
+            if routine.trainee.assigned_coach_id != request.user.id:
+                raise PermissionDenied(
+                    "You can't view other coaches' trainees' routines")
+        else:
+            raise PermissionDenied("You are not allowed to view this routine")
+
+        serializer = WorkoutRoutineDetailSerializer(routine)
+
+        return Response({
+            "status_code": status.HTTP_200_OK,
+            "message": "Routine retrived successfully",
+            "data": serializer.data,
+            "errors": None
+        }, status=status.HTTP_200_OK)
