@@ -65,3 +65,27 @@ def routine_history_get(*, trainee_id):
     return (WorkoutRoutine.objects.filter(
         trainee_id=trainee_id
     ).order_by("-is_current", "-created_at"))
+
+
+def routine_get(*, routine_id):
+    queryset = (
+        WorkoutRoutine.objects
+        .select_related(
+            "coach__user",
+            "trainee__user",
+            "trainee__assigned_coach",
+        )
+        .prefetch_related(
+            Prefetch(
+                "days",
+                queryset=WorkoutDay.objects.order_by("order").prefetch_related(
+                    Prefetch(
+                        "exercises",
+                        queryset=Exercise.objects.order_by("order")
+                    )
+                )
+            )
+        )
+    )
+
+    return get_object_or_404(queryset, pk=routine_id)
