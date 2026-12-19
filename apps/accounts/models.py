@@ -4,7 +4,7 @@ from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 
-from core.models import AuditModel
+from apps.core.models import AuditModel
 
 
 class RoleChoices(models.TextChoices):
