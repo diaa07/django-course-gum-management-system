@@ -44,3 +44,26 @@ class SubscriptionExpired(ConflictError):
     default_code = "subscription_expired"
     default_detail = _("An expired subscription cannot be cancelled.")
 
+class CoachNotFound(NotFoundError):
+    default_code = "coach_not_found"
+    default_detail = _("The coach was not found.")
+
+class InactiveCoach(ConflictError):
+    default_code = "inactive_coach"
+    default_detail = _("The coach account is inactive.")
+
+class CoachGenderMismatch(ConflictError):
+    default_code = "coach_gender_mismatch"
+    default_detail = _("The coach and trainee must have the same gender.")
+
+class ActiveSubscriptionRequired(ConflictError):
+    default_code = "active_subscription_required"
+    default_detail = _("An active subscription is required.")
+
+class CoachCapacityExceeded(ConflictError):
+    default_code = "coach_capacity_exceeded"
+    default_detail = _("The coach has reached maximum capacity.")
+
+class CoachNotAssigned(NotFoundError):
+    default_code = "coach_not_assigned"
+    default_detail = _("No coach is assigned to this trainee.")

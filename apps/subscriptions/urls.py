@@ -5,6 +5,11 @@ from .apis import (
     SubscriptionCancelAPIView,
     TraineeSubscriptionListAPIView,
     SubscriptionRetrieveAPIView,
+    CoachAvailabilityAPIView,
+    TraineeCoachAssignAPIView,
+    MyTraineeListAPIView,
+    MyTraineeDetailAPIView,
+    MyCoachAPIView,
 )
 
 urlpatterns = [
@@ -32,5 +37,30 @@ urlpatterns = [
         "subscriptions/<int:pk>/",
         SubscriptionRetrieveAPIView.as_view(),
         name="subscription-detail",
+    ),
+    path(
+        "coaches/availability/",
+        CoachAvailabilityAPIView.as_view(),
+        name="coach-availability",
+    ),
+    path(
+        "trainees/<int:trainee_id>/coach/",
+        TraineeCoachAssignAPIView.as_view(),
+        name="trainee-coach-assign",
+    ),
+    path(
+        "me/trainees/",
+        MyTraineeListAPIView.as_view(),
+        name="my-trainee-list",
+    ),
+    path(
+        "me/trainees/<int:trainee_id>/",
+        MyTraineeDetailAPIView.as_view(),
+        name="my-trainee-detail",
+    ),
+    path(
+        "me/coach/",
+        MyCoachAPIView.as_view(),
+        name="my-coach",
     ),
 ]

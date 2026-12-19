@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import TraineeProfile
+from apps.accounts.models import TraineeProfile, CoachProfile
 
 from .exceptions import (
     ActiveSubscriptionExists,
@@ -16,17 +16,23 @@ from .exceptions import (
     SubscriptionNotFound,
     SubscriptionNotLatest,
     TraineeNotFound,
+    CoachNotFound,
+    InactiveCoach,
+    CoachGenderMismatch,
+    ActiveSubscriptionRequired,
+    CoachCapacityExceeded,
 )
-from .models import Subscription
+from .models import Subscription,COACH_GRACE_DAYS
 from .selectors import (
     subscription_is_active,
     subscription_latest_get,
     subscription_trainee_id_get,
+    coach_availability_list,
 )
 
 
-COACH_GRACE_DAYS = 3
 END_DATE_OFFSET = timedelta(days=30)
+
 
 def _trainee_lock(*, trainee_id):
     trainee = (
@@ -43,9 +49,7 @@ def _trainee_lock(*, trainee_id):
 
 
 def _subscription_lock(*, subscription_id):
-    trainee_id = subscription_trainee_id_get(
-        subscription_id=subscription_id
-    )
+    trainee_id = subscription_trainee_id_get(subscription_id=subscription_id)
 
     if trainee_id is None:
         raise SubscriptionNotFound()
@@ -95,6 +99,22 @@ def _coach_unassign(*, trainee, actor):
     )
 
 
+def _coach_lock(*, coach_id):
+    coach = (
+        CoachProfile.objects.select_for_update()
+        .select_related("user")
+        .filter(pk=coach_id)
+        .first()
+    )
+
+    if coach is None:
+        raise CoachNotFound()
+    if not coach.user.is_active:
+        raise InactiveCoach()
+
+    return coach
+
+
 @transaction.atomic
 def subscription_create(*, trainee_id, actor):
     trainee = _trainee_lock(trainee_id=trainee_id)
@@ -111,9 +131,7 @@ def subscription_create(*, trainee_id, actor):
 
 @transaction.atomic
 def subscription_renew(*, subscription_id, actor):
-    trainee, subscription = _subscription_lock(
-        subscription_id=subscription_id
-    )
+    trainee, subscription = _subscription_lock(subscription_id=subscription_id)
 
     if not trainee.user.is_active:
         raise InactiveTrainee()
@@ -151,36 +169,85 @@ def subscription_renew(*, subscription_id, actor):
 
     return new_subscription
 
+
 @transaction.atomic()
-def subscription_cancel(*,subscription_id,actor,cancellation_reason):
+def subscription_cancel(*, subscription_id, actor, cancellation_reason):
     reason = (cancellation_reason or "").strip()
-    if not reason :
-        raise CancellationReasonRequired() 
-    
-    trainee,subscription=_subscription_lock(subscription_id=subscription_id)
+    if not reason:
+        raise CancellationReasonRequired()
+
+    trainee, subscription = _subscription_lock(subscription_id=subscription_id)
     today = timezone.localdate()
 
-    if subscription.status == Subscription.Status.CANCELLED :
-        raise SubscriptionAlreadyCancelled() 
-    if today > subscription.end_date : 
-        raise SubscriptionExpired() 
+    if subscription.status == Subscription.Status.CANCELLED:
+        raise SubscriptionAlreadyCancelled()
+    if today > subscription.end_date:
+        raise SubscriptionExpired()
 
     subscription.cancelled_at = timezone.now()
-    subscription.cancelled_by = actor 
-    subscription.cancellation_reason = reason 
-    subscription.updated_by = actor 
+    subscription.cancelled_by = actor
+    subscription.cancellation_reason = reason
+    subscription.updated_by = actor
 
-    subscription.save(update_fields=[
-        'cancelled_at','cancelled_by','cancellation_reason','updated_by','updated_at'])
+    subscription.save(
+        update_fields=[
+            "cancelled_at",
+            "cancelled_by",
+            "cancellation_reason",
+            "updated_by",
+            "updated_at",
+        ]
+    )
 
-    _coach_unassign(trainee=trainee,actor=actor)
-    return subscription 
+    _coach_unassign(trainee=trainee, actor=actor)
+    return subscription
 
 
-    
+@transaction.atomic()
+def coach_assign(*, trainee_id, coach_id, actor):
+    trainee = _trainee_lock(trainee_id=trainee_id)
 
+    if not trainee.user.is_active:
+        raise InactiveTrainee()
 
+    coach = _coach_lock(coach_id=coach_id)
 
+    if not coach.user.is_active:
+        raise InactiveCoach()
 
-    
-    
+    if trainee.user.gender != coach.user.gender:
+        raise CoachGenderMismatch()
+
+    today = timezone.localdate()
+
+    if not subscription_is_active(
+        trainee_id=trainee.pk,
+        on_date=today,
+    ):
+        raise ActiveSubscriptionRequired()
+
+    availability = (
+        coach_availability_list(filters={})
+        .filter(pk=coach.pk)
+        .first()
+    )
+
+    if trainee.assigned_coach_id == coach.pk:
+        return trainee, availability.available_slots
+
+    if availability.available_slots <= 0:
+        raise CoachCapacityExceeded()
+
+    trainee.assigned_coach = coach
+    trainee.updated_by = actor
+
+    trainee.save(
+        update_fields=[
+            "assigned_coach",
+            "updated_by",
+            "updated_at",
+        ]
+    )
+
+    available_slots = availability.available_slots - 1
+    return trainee, available_slots
