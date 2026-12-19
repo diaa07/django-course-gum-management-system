@@ -21,7 +21,6 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 
-
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
@@ -50,6 +49,8 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt.token_blacklist',
     'apps.accounts',
     'apps.routines',
+    'apps.subscriptions',
+    'apps.measurements',
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
